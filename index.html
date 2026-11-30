@@ -338,19 +338,40 @@
                             let idx = cleanLine.toUpperCase().lastIndexOf(tName);
                             let prefix = cleanLine.substring(0, idx).trim();
                             let pV = '';
-                            // Nuevo Motor HZ: Izquierda a Derecha
+                            // Radar Inverso: Rescata Glucosa y Colesterol (rangos multi-línea)
+                            if (!/\d/.test(targetLine)) {
+                                let idx = list.indexOf(o);
+                                let found = false;
+                                for (let i = idx - 1; i >= Math.max(0, idx - 6); i--) {
+                                    let cleanPrev = list[i].r.replace(/[▲▼]/g, '').trim();
+                                    // Exige estrictamente que la línea inicie con un número (ignora texto intermedio)
+                                    if (/^\s*[<>]?\s*\-?\d/.test(cleanPrev)) {
+                                        targetLine = list[i].r;
+                                        usd.add(list[i].r);
+                                        found = true;
+                                        break;
+                                    }
+                                }
+                                if (!found) continue;
+                            }
+                            
+                            usd.add(o.r);
+                            let cleanLine = targetLine.replace(/[▲▼]/g, '').trim();
+                            let pV = '';
+                            
+                            // Nuevo Motor HZ: Regex Maestro (Tolerante a caracteres invisibles)
                             if (f.t.startsWith('ego')) {
                                 let egoMatch = cleanLine.match(/^([A-Za-z]+|\d+\.\d+|\d+\s*-\s*\d+)/);
                                 if(egoMatch) pV = egoMatch[1].trim();
                             } else {
-                                let numMatch = cleanLine.match(/^([<>]?\s*\-?[\d\.]+)/);
+                                let numMatch = cleanLine.match(/^[^\d<>\-]*([<>]?\s*\-?[\d\.]+)/);
                                 if(numMatch) pV = numMatch[1].replace(/\s+/g, '');
                             }
                             
                             if(!pV) pV = cleanLine.split(/\s+/)[0]; // Fallback
                             pV = pV.replace(/^\./, '0.');
-                            let isAb = o.r.includes('▲') || o.r.includes('▼');
-                            return { v: pV, rL: o.r, isAb: isAb, u: '', rMin: null, rMax: null };
+                            let isAb = targetLine.includes('▲') || targetLine.includes('▼');
+                            return { v: pV, rL: targetLine, isAb: isAb, u: '', rMin: null, rMax: null };
                         } else {
                             let nx = o.c.charAt(tName.length); if(nx && /[A-Z]/.test(nx) && nx!=='+') continue;
                             let rOL = o.r.substring(f.k.length).replace(/^[:\-]/,'').trim();
