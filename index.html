@@ -305,19 +305,22 @@
                     if(usd.has(o.r)) continue;
                     let matchHZ = STATE.mode === 'HZ' && o.c.includes(tName);
                     let matchHM = STATE.mode !== 'HZ' && o.c.startsWith(tName);
+                    
                     if(STATE.mode === 'HZ') {
                         if(o.c.includes('EQUILIBRIO ACIDO-BASE')) inGasZone = true;
                         if(o.c.includes('UROANALISIS')) inUroZone = true;
                         if(o.c.includes('HEMATOLOGIA') || o.c.includes('QUIMICAS') || o.c.includes('INMUNOQUIMICA')) { inGasZone = false; inUroZone = false; }
                     }
+                    
+                    // COMPUERTA MAESTRA RESTAURADA
                     if(matchHZ || matchHM) {
                         if(STATE.mode === 'HZ') {
-                            if(f.t === 'num' && !/\d/.test(o.r)) continue; // Asesino de Títulos
                             // Escudos Zonales (Cruces de Sangre, Orina y Gases)
                             if(inGasZone && f.a && !f.a.endsWith('G') && ['Hb','Htc','Glu','Na','K','Cl'].includes(f.a)) continue;
                             if(!inGasZone && f.a && f.a.endsWith('G')) continue;
                             if(inUroZone && ['Leu','Erit','CetS'].includes(f.a)) continue;
                             if(!inUroZone && ['CetO','LeuUro','EritUro'].includes(f.a)) continue;
+                            
                             // Filtros Anti-Falsos Positivos
                             if(tName === 'SODIO' && o.c.includes('EPISODIO')) continue;
                             if(tName === 'PLAQUETAS' && o.c.includes('BIOMETRIA')) continue;
@@ -332,12 +335,9 @@
                             if(tName === 'ERITROCITOS' && o.c.includes('CAMPO')) continue; 
                             if(tName === 'CETONAS' && o.c.includes('NITROPRUSIATO')) continue; 
                             if(tName === 'PEPTIDO NATRIURETICO' && !o.c.includes('(BNP)')) continue; // Seguro para BNP
-                            usd.add(o.r);
-                            let cleanLine = o.r.replace(/[▲▼]/g, '').trim();
-                            let cleanLineUp = UTILS.rm(cleanLine).toUpperCase();
-                            let idx = cleanLine.toUpperCase().lastIndexOf(tName);
-                            let prefix = cleanLine.substring(0, idx).trim();
-                            let pV = '';
+                            
+                            let targetLine = o.r;
+                            
                             // Radar Inverso: Rescata Glucosa y Colesterol (rangos multi-línea)
                             if (!/\d/.test(targetLine)) {
                                 let idx = list.indexOf(o);
