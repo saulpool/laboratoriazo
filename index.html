@@ -196,15 +196,36 @@
                 STATE.reports = []; let txt = raw.trim(), enOtr = txt.toUpperCase().startsWith('OTROSLABS');
                 if(enOtr) txt = txt.replace(/^OTROSLABS\s*/i, '');
                 if(!txt) return;
-                if(STATE.mode === 'HZ') {
-                    txt = txt.replace(/(?:\d+\s*\n)?Fecha de Impresión:[\s\S]*?PRUEBA RANGO DE REFERENCIARESULTADO UNIDADES/gi, '\n');
-                }
-                let chunks = txt.split(/(?=^\s*PACIENTE\s*:\s|^\s*Paciente:\s)/im).map(t => t.trim()).filter(t => t.length > 10);
-                if(chunks.length === 0) chunks = [txt];
+
+                // 1. Dividir en fragmentos crudos por PACIENTE
+                let rawChunks = txt.split(/(?=^\s*PACIENTE\s*:\s|^\s*Paciente:\s)/im).map(t => t.trim()).filter(t => t.length > 10);
+                if(rawChunks.length === 0) rawChunks = [txt];
+
+                // 2. Agrupar fragmentos por Expediente y Fecha (Sana saltos de página sin destruir reportes nuevos)
+                let groupedChunks = [];
+                rawChunks.forEach(ch => {
+                    let pExp = null, pDate = null;
+                    let mExp = ch.match(/:\s*(\d+)\s*No\.\s*PACIENTE/i) || ch.match(/Expediente:\s*(\S+)/i);
+                    if(mExp) pExp = mExp[1].trim();
+                    let mDate = ch.match(/REPORTADA\s*:\s*(.*)/i) || ch.match(/Fecha Imp:\s*(.*)/i);
+                    if(mDate) pDate = mDate[1].trim().replace(/(\d{2})[\/\-](\d{2})[\/\-](\d{2,4})\s+(\d{2}:\d{2}).*/, '$1/$2/$3 $4');
+
+                    let last = groupedChunks[groupedChunks.length - 1];
+                    if(last && last.exp === pExp && last.fec === pDate && pExp && pDate) {
+                        last.txt += "\n" + ch; // Es la página 2 del mismo reporte, se fusiona.
+                    } else {
+                        groupedChunks.push({ exp: pExp, fec: pDate, txt: ch }); // Es un reporte nuevo, se separa.
+                    }
+                });
+
                 let cnf = CONFIG[STATE.mode], ord = [...cnf.map(c => c.id), 'OTROS'];
-                chunks.forEach(ch => {
+
+                // 3. Procesar los fragmentos ya agrupados correctamente
+                groupedChunks.forEach(gCh => {
+                    let ch = gCh.txt;
                     let lns = ch.split('\n').map(l => l.trim()).filter(l => l), plns = lns.map(l => ({ r: l, c: UTILS.rm(l).toUpperCase() }));
                     let usd = new Set(), pData = [], extCats = [], pExp = null, pDate = null;
+
                     cnf.forEach(cat => {
                         let srch = plns, reqCln = cat.req ? UTILS.rm(cat.req).toUpperCase() : null;
                         if(reqCln) { let sIdx = srch.findIndex(o => o.c.includes(reqCln)); if(sIdx===-1) return; usd.add(srch[sIdx].r); srch = srch.slice(sIdx); }
@@ -220,6 +241,7 @@
                         });
                         if(cRes.length > 0) { pData.push({ id: cat.id, res: cRes }); if(cat.id!=='ID' && cat.id!=='Fec/hr') extCats.push(cat.id); }
                     });
+
                     if(enOtr) {
                         let oRes = [];
                         plns.forEach(o => {
@@ -231,25 +253,10 @@
                         });
                         if(oRes.length > 0) { pData.push({ id: 'OTROS', res: oRes }); extCats.push('OTROS'); }
                     }
-                    let lRep = STATE.reports[STATE.reports.length - 1];
-                    if(lRep && lRep.exp === pExp && lRep.fec === pDate && pExp && pDate) {
-                        lRep.raw += "\n" + ch;
-                        pData.forEach(nC => {
-                            let eC = lRep.data.find(c => c.id === nC.id);
-                            if(eC) {
-                                nC.res.forEach(nR => { 
-                                    let isDup = nR.a ? eC.res.some(r => r.a === nR.a) : eC.res.some(r => r.v === nR.v);
-                                    if(!isDup) eC.res.push(nR); 
-                                });
-                            }
-                            else { lRep.data.push(nC); lRep.cats.push(nC.id); }
-                        });
-                        lRep.data.sort((a,b) => (ord.indexOf(a.id)===-1?999:ord.indexOf(a.id)) - (ord.indexOf(b.id)===-1?999:ord.indexOf(b.id)));
-                    } else {
-                        if (extCats.length > 0 || pData.some(c => c.id === 'OTROS')) {
-                            pData.sort((a,b) => (ord.indexOf(a.id)===-1?999:ord.indexOf(a.id)) - (ord.indexOf(b.id)===-1?999:ord.indexOf(b.id)));
-                            STATE.reports.push({ raw: ch, exp: pExp, fec: pDate, data: pData, cats: extCats });
-                        }
+
+                    if (extCats.length > 0 || pData.some(c => c.id === 'OTROS')) {
+                        pData.sort((a,b) => (ord.indexOf(a.id)===-1?999:ord.indexOf(a.id)) - (ord.indexOf(b.id)===-1?999:ord.indexOf(b.id)));
+                        STATE.reports.push({ raw: ch, exp: pExp, fec: pDate, data: pData, cats: extCats });
                     }
                 });
             },
